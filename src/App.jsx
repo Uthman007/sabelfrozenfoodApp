@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import {
-  ArrowDownRight, ArrowRight, ArrowUpRight, Check, Clock3,
+  ArrowDownRight, ArrowRight, ArrowUpRight, Check, Clock3, Eye, EyeOff,
   Fish, Instagram, MapPin, Menu as MenuIcon, Minus, Plus, Search, ShieldCheck,
   ShoppingBag, Snowflake, Truck, X,
 } from 'lucide-react'
@@ -100,6 +100,55 @@ function Brand() {
   </a>
 }
 
+function CustomerAuth({ mode, onModeChange }) {
+  const isSignup = mode === 'signup'
+  const [showPassword, setShowPassword] = useState(false)
+  const [message, setMessage] = useState('')
+
+  const handleSubmit = (event) => {
+    event.preventDefault()
+    setMessage('Customer accounts are not connected yet. Your details have not been sent or saved.')
+  }
+
+  return <main className="auth-page">
+    <div className="auth-topbar"><Brand /><a className="auth-back" href="#home">Back to shopping <ArrowRight size={15} /></a></div>
+    <div className="auth-layout">
+      <section className="auth-story" aria-label="Sabel Frozen Foods">
+        <div className="auth-story-content">
+          <span className="auth-kicker"><span /> GOOD FOOD, ON YOUR TIME</span>
+          <h1>{isSignup ? <>A little more<br /><em>good in your day.</em></> : <>Welcome back<br /><em>to the good stuff.</em></>}</h1>
+          <p>Keep your favourites close and make your next order in just a few clicks.</p>
+          <div className="auth-perks"><span><Snowflake size={15} /> Carefully frozen</span><span><Truck size={15} /> Delivered to your door</span></div>
+        </div>
+        <div className="auth-story-note"><span>FROM OUR FREEZER</span><strong>to your kitchen.</strong></div>
+      </section>
+
+      <section className="auth-form-panel" aria-labelledby="auth-heading">
+        <div className="auth-form-wrap">
+          <div className="auth-eyebrow">CUSTOMER ACCOUNT</div>
+          <h2 id="auth-heading">{isSignup ? 'Create your account' : 'Sign in to Sabel'}</h2>
+          <p className="auth-intro">{isSignup ? 'Join us for a simpler way to shop your frozen favourites.' : 'Your favourite frozen foods are just a few clicks away.'}</p>
+
+          <form className="auth-form" onSubmit={handleSubmit}>
+            {isSignup && <label>Full name<input name="name" type="text" autoComplete="name" placeholder="e.g. Ada Okafor" required /></label>}
+            <label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></label>
+            {isSignup && <label>Phone number <span className="auth-optional">OPTIONAL</span><input name="phone" type="tel" autoComplete="tel" placeholder="e.g. 0801 234 5678" /></label>}
+            <label>Password<span className="password-field"><input name="password" type={showPassword ? 'text' : 'password'} autoComplete={isSignup ? 'new-password' : 'current-password'} placeholder={isSignup ? 'At least 8 characters' : 'Enter your password'} minLength={isSignup ? 8 : undefined} required /><button className="password-toggle" type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
+            {isSignup && <label className="auth-terms"><input type="checkbox" required /><span>I agree to receive order updates and accept the <a href="#terms" onClick={(event) => event.preventDefault()}>Terms of Service</a>.</span></label>}
+            {!isSignup && <label className="auth-remember"><input type="checkbox" name="remember" /><span>Remember me</span><button type="button" onClick={() => setMessage('Password reset will be available when customer accounts are connected.')}>Forgot password?</button></label>}
+            {message && <p className="auth-message" role="status">{message}</p>}
+            <button className="auth-submit" type="submit">{isSignup ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
+          </form>
+
+          <p className="auth-switch">{isSignup ? 'Already have an account?' : 'New to Sabel?'} <a href={isSignup ? '#login' : '#signup'} onClick={() => onModeChange(isSignup ? 'login' : 'signup')}>{isSignup ? 'Sign in' : 'Create an account'}</a></p>
+          <div className="auth-secure"><ShieldCheck size={15} /> Your account details stay private and secure.</div>
+        </div>
+      </section>
+    </div>
+    <footer className="auth-footer"><span>© 2025 Sabel Frozen Foods</span><span>From our freezer to your kitchen.</span></footer>
+  </main>
+}
+
 function App() {
   const [quantities, setQuantities] = useState({})
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -107,6 +156,7 @@ function App() {
   const [query, setQuery] = useState('')
   const [selectedGroup, setSelectedGroup] = useState('all')
   const [notice, setNotice] = useState('')
+  const [authMode, setAuthMode] = useState(() => window.location.hash === '#signup' ? 'signup' : window.location.hash === '#login' ? 'login' : '')
   const count = Object.values(quantities).reduce((sum, qty) => sum + qty, 0)
   const cartItems = products.filter((product) => quantities[product.id])
   const total = cartItems.reduce((sum, product) => sum + product.price * quantities[product.id], 0)
@@ -134,6 +184,14 @@ function App() {
 
   const closeMobile = () => setMobileOpen(false)
 
+  useEffect(() => {
+    const syncAuthView = () => setAuthMode(window.location.hash === '#signup' ? 'signup' : window.location.hash === '#login' ? 'login' : '')
+    window.addEventListener('hashchange', syncAuthView)
+    return () => window.removeEventListener('hashchange', syncAuthView)
+  }, [])
+
+  if (authMode) return <CustomerAuth mode={authMode} onModeChange={setAuthMode} />
+
   return <div id="home" className="app-shell">
     <div className="announcement"><span className="announcement-snow"><Snowflake size={13} /></span> Freshly frozen. Delivered to your door. <a href="#shop">Shop the collection <ArrowRight size={13} /></a></div>
 
@@ -148,7 +206,7 @@ function App() {
           <a href="#shop" onClick={closeMobile}>Menu</a>
           <a href="#deals" onClick={closeMobile}>Deals <span className="nav-dot" /></a>
           <a href="#stores" onClick={closeMobile}>Stores</a>
-          <button className="sign-in" onClick={() => setNotice('Sign in is coming soon')}>Sign in <ArrowUpRight size={14} /></button>
+          <a className="sign-in" href="#login" onClick={closeMobile}>Sign in <ArrowUpRight size={14} /></a>
           <button className="mobile-cart" onClick={() => { setCartOpen(true); closeMobile() }}><ShoppingBag size={18} /> Your basket <span>{count}</span></button>
         </nav>
         <button className="cart-button" onClick={() => setCartOpen(true)} aria-label={`Open basket, ${count} items`}>
