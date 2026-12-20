@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Check, Clock3, Eye, EyeOff,
-  Fish, Instagram, MapPin, Menu as MenuIcon, Minus, Plus, Search, ShieldCheck,
-  ShoppingBag, Snowflake, Truck, X,
+  Fish, Instagram, LayoutDashboard, MapPin, Menu as MenuIcon, Minus, Package, Plus, Search, ShieldCheck,
+  ShoppingBag, Snowflake, Truck, Users, X,
 } from 'lucide-react'
 
 const productImages = {
@@ -88,7 +88,7 @@ const productGroups = [
   })),
 }))
 
-const products = productGroups.flatMap((group) => group.products)
+const baseProducts = productGroups.flatMap((group) => group.products)
 const productGroupFilters = [{ id: 'all', label: 'All products' }, ...productGroups.map(({ id, label }) => ({ id, label }))]
 
 const naira = (value) => `₦${value.toLocaleString('en-NG')}`
@@ -149,6 +149,81 @@ function CustomerAuth({ mode, onModeChange }) {
   </main>
 }
 
+const adminRoles = [
+  { id: 'catalog-admin', name: 'Catalog Admin', detail: 'Update product details and prices' },
+  { id: 'order-admin', name: 'Order Admin', detail: 'View and manage customer orders' },
+  { id: 'viewer', name: 'Read Only', detail: 'View the dashboard without making changes' },
+]
+
+function AdminDashboard({ products, onPriceSave }) {
+  const [filter, setFilter] = useState('')
+  const [draftPrices, setDraftPrices] = useState(() => Object.fromEntries(products.map((product) => [product.id, String(product.price || '')])))
+  const [team, setTeam] = useState([
+    { id: 'staff-1', name: 'Team member 01', email: 'catalog.admin@example.com', role: 'catalog-admin' },
+    { id: 'staff-2', name: 'Team member 02', email: 'orders.admin@example.com', role: 'order-admin' },
+    { id: 'staff-3', name: 'Team member 03', email: 'staff.viewer@example.com', role: 'viewer' },
+  ])
+  const [message, setMessage] = useState('')
+  const visibleProducts = products.filter((product) => `${product.name} ${product.group}`.toLowerCase().includes(filter.toLowerCase()))
+
+  const savePrice = (product) => {
+    const amount = Number(draftPrices[product.id])
+    if (!Number.isFinite(amount) || amount < 0) {
+      setMessage('Enter a valid price of zero or more.')
+      return
+    }
+    onPriceSave(product.id, amount)
+    setMessage(`${product.name} price updated for this preview.`)
+  }
+
+  const updateRole = (userId, roleId) => {
+    setTeam((current) => current.map((member) => member.id === userId ? { ...member, role: roleId } : member))
+    setMessage('Team role updated for this preview.')
+  }
+
+  return <div className="admin-app">
+    <aside className="admin-sidebar">
+      <Brand />
+      <div className="admin-sidebar-label">WORKSPACE</div>
+      <a className="admin-nav-item active" href="#admin"><LayoutDashboard size={17} /> Overview</a>
+      <a className="admin-nav-item" href="#admin-prices"><Package size={17} /> Product prices</a>
+      <a className="admin-nav-item" href="#admin-team"><Users size={17} /> Team access</a>
+      <div className="admin-sidebar-bottom"><span className="admin-avatar">SA</span><span><strong>Store Admin</strong><small>Super Admin</small></span><a href="#home" aria-label="Return to the storefront"><ArrowRight size={16} /></a></div>
+    </aside>
+    <main className="admin-main">
+      <header className="admin-topbar"><div><span>ADMINISTRATION / OVERVIEW</span><h1>Good day, Admin</h1></div><a href="#home">View storefront <ArrowUpRight size={15} /></a></header>
+      <div className="admin-preview-alert"><ShieldCheck size={17} /><span><strong>Admin preview</strong> — changes are temporary in this browser. Connect the ASP.NET API to add secure sign in, permissions, and shared storage.</span></div>
+      {message && <div className="admin-toast" role="status"><Check size={15} />{message}<button aria-label="Dismiss message" onClick={() => setMessage('')}><X size={15} /></button></div>}
+      <section className="admin-welcome"><span>STORE MANAGEMENT</span><h2>Everything in one place.</h2><p>Review the catalog and manage your team's access to Sabel Frozen Foods.</p></section>
+      <section className="admin-stats" aria-label="Store summary">
+        <article><span className="admin-stat-icon green"><Package size={18} /></span><small>PRODUCTS</small><strong>{products.length}</strong><span>Across 4 product groups</span></article>
+        <article><span className="admin-stat-icon peach"><Users size={18} /></span><small>TEAM MEMBERS</small><strong>{team.length}</strong><span>With assigned access roles</span></article>
+        <article><span className="admin-stat-icon gold"><ShieldCheck size={18} /></span><small>ACCESS LEVELS</small><strong>4</strong><span>One owner and three staff roles</span></article>
+      </section>
+
+      <section className="admin-panel" id="admin-prices">
+        <div className="admin-panel-heading"><div><span>CATALOG MANAGEMENT</span><h2>Product prices</h2><p>Set the current selling price per kilogram.</p></div><label className="admin-search"><Search size={16} /><input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Search products" aria-label="Search products" /></label></div>
+        <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>PRODUCT</th><th>GROUP</th><th>PRICE / KG</th><th>ACTION</th></tr></thead><tbody>
+          {visibleProducts.map((product) => <tr key={product.id}><td><span className="admin-product-cell"><img src={product.image} alt="" /><strong>{product.name}</strong></span></td><td><span className="admin-group-pill">{product.group}</span></td><td><label className="admin-price-input"><span>₦</span><input aria-label={`${product.name} price in naira`} type="number" min="0" step="50" value={draftPrices[product.id] ?? ''} placeholder="Price on request" onChange={(event) => setDraftPrices((current) => ({ ...current, [product.id]: event.target.value }))} /></label></td><td><button className="admin-save-button" onClick={() => savePrice(product)}><Check size={14} /> Save</button></td></tr>)}
+        </tbody></table></div>
+        {!visibleProducts.length && <p className="admin-no-results">No products match that search.</p>}
+      </section>
+
+      <section className="admin-panel" id="admin-team">
+        <div className="admin-panel-heading"><div><span>PEOPLE & PERMISSIONS</span><h2>Team access</h2><p>Assign limited roles to staff. Super Admin access can’t be granted here.</p></div><span className="admin-owner-badge"><ShieldCheck size={14} /> OWNER CONTROLS</span></div>
+        <div className="admin-table-wrap"><table className="admin-table team-table"><thead><tr><th>TEAM MEMBER</th><th>ROLE</th><th>ACCESS</th></tr></thead><tbody>
+          {team.map((member) => {
+            const role = adminRoles.find((item) => item.id === member.role)
+            return <tr key={member.id}><td><span className="admin-member-cell"><span className="admin-member-avatar">{member.name.split(' ').slice(-1)[0].slice(-2)}</span><span><strong>{member.name}</strong><small>{member.email}</small></span></span></td><td><select aria-label={`Role for ${member.name}`} value={member.role} onChange={(event) => updateRole(member.id, event.target.value)}>{adminRoles.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}</select></td><td><span className="admin-role-detail">{role.detail}</span></td></tr>
+          })}
+        </tbody></table></div>
+        <p className="admin-team-footnote"><ShieldCheck size={14} /> Assign only the access each team member needs. Changes here are a visual preview until the API is connected.</p>
+      </section>
+      <footer className="admin-footer">Sabel Frozen Foods · Admin workspace <a href="#home">Return to storefront</a></footer>
+    </main>
+  </div>
+}
+
 function App() {
   const [quantities, setQuantities] = useState({})
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -156,7 +231,9 @@ function App() {
   const [query, setQuery] = useState('')
   const [selectedGroup, setSelectedGroup] = useState('all')
   const [notice, setNotice] = useState('')
-  const [authMode, setAuthMode] = useState(() => window.location.hash === '#signup' ? 'signup' : window.location.hash === '#login' ? 'login' : '')
+  const [authMode, setAuthMode] = useState(() => ['#signup', '#login', '#admin'].includes(window.location.hash) ? window.location.hash.slice(1) : '')
+  const [priceOverrides, setPriceOverrides] = useState({})
+  const products = baseProducts.map((product) => ({ ...product, price: priceOverrides[product.id] ?? product.price }))
   const count = Object.values(quantities).reduce((sum, qty) => sum + qty, 0)
   const cartItems = products.filter((product) => quantities[product.id])
   const total = cartItems.reduce((sum, product) => sum + product.price * quantities[product.id], 0)
@@ -164,7 +241,7 @@ function App() {
     .filter((group) => selectedGroup === 'all' || group.id === selectedGroup)
     .map((group) => ({
       ...group,
-      products: group.products.filter((product) => `${product.name} ${product.group}`.toLowerCase().includes(query.toLowerCase())),
+      products: group.products.map((product) => ({ ...product, price: priceOverrides[product.id] ?? product.price })).filter((product) => `${product.name} ${product.group}`.toLowerCase().includes(query.toLowerCase())),
     }))
     .filter((group) => group.products.length > 0)
 
@@ -185,12 +262,13 @@ function App() {
   const closeMobile = () => setMobileOpen(false)
 
   useEffect(() => {
-    const syncAuthView = () => setAuthMode(window.location.hash === '#signup' ? 'signup' : window.location.hash === '#login' ? 'login' : '')
+    const syncAuthView = () => setAuthMode(['#signup', '#login', '#admin'].includes(window.location.hash) ? window.location.hash.slice(1) : '')
     window.addEventListener('hashchange', syncAuthView)
     return () => window.removeEventListener('hashchange', syncAuthView)
   }, [])
 
-  if (authMode) return <CustomerAuth mode={authMode} onModeChange={setAuthMode} />
+  if (authMode === 'admin') return <AdminDashboard products={products} onPriceSave={(id, price) => setPriceOverrides((current) => ({ ...current, [id]: price }))} />
+  if (authMode === 'login' || authMode === 'signup') return <CustomerAuth mode={authMode} onModeChange={setAuthMode} />
 
   return <div id="home" className="app-shell">
     <div className="announcement"><span className="announcement-snow"><Snowflake size={13} /></span> Freshly frozen. Delivered to your door. <a href="#shop">Shop the collection <ArrowRight size={13} /></a></div>
