@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import {
   ArrowDownRight, ArrowRight, ArrowUpRight, Check, Clock3, Eye, EyeOff,
   Fish, Instagram, LayoutDashboard, MapPin, Menu as MenuIcon, Minus, Package, Plus, Search, ShieldCheck,
-  ShoppingBag, Snowflake, Truck, Users, X,
+  LogOut, ShoppingBag, Snowflake, Truck, Users, X,
 } from 'lucide-react'
 
 const productImages = {
@@ -275,6 +275,7 @@ function App() {
   const [notice, setNotice] = useState('')
   const [authMode, setAuthMode] = useState(() => ['#signup', '#login', '#admin'].includes(window.location.hash) ? window.location.hash.slice(1) : '')
   const [isAdmin, setIsAdmin] = useState(() => localStorage.getItem('sabel.isAdmin') === 'true')
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(localStorage.getItem('sabel.accessToken')))
   const [priceOverrides, setPriceOverrides] = useState({})
   const products = baseProducts.map((product) => ({ ...product, price: priceOverrides[product.id] ?? product.price }))
   const count = Object.values(quantities).reduce((sum, qty) => sum + qty, 0)
@@ -328,6 +329,7 @@ function App() {
         const signedInAsAdmin = (Array.isArray(profile.roles) ? profile.roles : [profile.role]).some((role) => typeof role === 'string' && role.toLowerCase().includes('admin'))
         localStorage.setItem('sabel.isAdmin', String(signedInAsAdmin))
         setIsAdmin(signedInAsAdmin)
+        setIsAuthenticated(true)
       })
       .catch(() => {})
   }, [])
@@ -338,10 +340,21 @@ function App() {
     const signedInAsAdmin = roleValues.flatMap((role) => Array.isArray(role) ? role : [role]).some((role) => typeof role === 'string' && role.toLowerCase().includes('admin'))
     localStorage.setItem('sabel.isAdmin', String(signedInAsAdmin))
     setIsAdmin(signedInAsAdmin)
+    setIsAuthenticated(Boolean(login.accessToken))
     setAuthMode('')
     setNotice(isSignup ? 'Your account is ready. You are now signed in.' : 'You are now signed in.')
     window.location.hash = '#home'
   }} />
+
+  const signOut = () => {
+    localStorage.removeItem('sabel.accessToken')
+    localStorage.removeItem('sabel.isAdmin')
+    setIsAuthenticated(false)
+    setIsAdmin(false)
+    setMobileOpen(false)
+    setAuthMode('login')
+    window.location.hash = '#login'
+  }
 
   return <div id="home" className="app-shell">
     <div className="announcement"><span className="announcement-snow"><Snowflake size={13} /></span> Freshly frozen. Delivered to your door. <a href="#shop">Shop the collection <ArrowRight size={13} /></a></div>
@@ -358,7 +371,14 @@ function App() {
           <a href="#deals" onClick={closeMobile}>Deals <span className="nav-dot" /></a>
           <a href="#stores" onClick={closeMobile}>Stores</a>
           {isAdmin && <a className="admin-nav-link" href="#admin" onClick={closeMobile}><LayoutDashboard size={14} /> Dashboard</a>}
-          <a className="sign-in" href="#login" onClick={closeMobile}>Sign in <ArrowUpRight size={14} /></a>
+          <a className="sign-in" href="#login" onClick={(event) => {
+            if (isAuthenticated) {
+              event.preventDefault()
+              signOut()
+            } else {
+              closeMobile()
+            }
+          }}>{isAuthenticated ? 'Sign out' : 'Sign in'} {isAuthenticated ? <LogOut size={14} /> : <ArrowUpRight size={14} />}</a>
           <button className="mobile-cart" onClick={() => { setCartOpen(true); closeMobile() }}><ShoppingBag size={18} /> Your basket <span>{count}</span></button>
         </nav>
         <button className="cart-button" onClick={() => setCartOpen(true)} aria-label={`Open basket, ${count} items`}>
