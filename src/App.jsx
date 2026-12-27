@@ -100,14 +100,56 @@ function Brand() {
   </a>
 }
 
-function CustomerAuth({ mode, onModeChange }) {
+function CustomerAuth({ mode, onModeChange, onSignIn }) {
   const isSignup = mode === 'signup'
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    setMessage('Customer accounts are not connected yet. Your details have not been sent or saved.')
+    setMessage('')
+    setIsSubmitting(true)
+    const form = new FormData(event.currentTarget)
+    const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
+    const request = async (path, body) => {
+      const response = await fetch(`${apiUrl}/api/auth/${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        const validationMessage = data.errors && Object.values(data.errors).flat().join(' ')
+        throw new Error(validationMessage || (response.status === 401 ? 'Email or password is incorrect.' : data.detail || data.title || 'We could not complete your request. Please try again.'))
+      }
+      return data
+    }
+
+    try {
+      const email = String(form.get('email') || '').trim()
+      const password = String(form.get('password') || '')
+      if (isSignup) {
+        await request('signup', {
+          fullName: String(form.get('name') || '').trim(),
+          email,
+          password,
+          phoneNumber: String(form.get('phone') || '').trim() || null,
+        })
+      }
+      const login = await request('login', { email, password, useCookies: false })
+      if (login.accessToken) localStorage.setItem('sabel.accessToken', login.accessToken)
+      const profileResponse = await fetch(`${apiUrl}/api/auth/me`, {
+        headers: login.accessToken ? { Authorization: `Bearer ${login.accessToken}` } : {},
+      })
+      const profile = await profileResponse.json().catch(() => ({}))
+      if (!profileResponse.ok) throw new Error(profile.detail || profile.title || 'Signed in, but we could not verify your account role.')
+      onSignIn(login, profile, isSignup)
+    } catch (error) {
+      setMessage(error instanceof TypeError ? 'Could not reach the Sabel API. Make sure the backend is running, then try again.' : error.message)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return <main className="auth-page">
@@ -137,7 +179,7 @@ function CustomerAuth({ mode, onModeChange }) {
             {isSignup && <label className="auth-terms"><input type="checkbox" required /><span>I agree to receive order updates and accept the <a href="#terms" onClick={(event) => event.preventDefault()}>Terms of Service</a>.</span></label>}
             {!isSignup && <label className="auth-remember"><input type="checkbox" name="remember" /><span>Remember me</span><button type="button" onClick={() => setMessage('Password reset will be available when customer accounts are connected.')}>Forgot password?</button></label>}
             {message && <p className="auth-message" role="status">{message}</p>}
-            <button className="auth-submit" type="submit">{isSignup ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
+            <button className="auth-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Please wait…' : isSignup ? 'Create account' : 'Sign in'} <ArrowRight size={16} /></button>
           </form>
 
           <p className="auth-switch">{isSignup ? 'Already have an account?' : 'New to Sabel?'} <a href={isSignup ? '#login' : '#signup'} onClick={() => onModeChange(isSignup ? 'login' : 'signup')}>{isSignup ? 'Sign in' : 'Create an account'}</a></p>
@@ -232,6 +274,7 @@ function App() {
   const [selectedGroup, setSelectedGroup] = useState('all')
   const [notice, setNotice] = useState('')
   const [authMode, setAuthMode] = useState(() => ['#signup', '#login', '#admin'].includes(window.location.hash) ? window.location.hash.slice(1) : '')
+  const [isAdmin, setIsAdmin] = useState(() => localStorage.getItem('sabel.isAdmin') === 'true')
   const [priceOverrides, setPriceOverrides] = useState({})
   const products = baseProducts.map((product) => ({ ...product, price: priceOverrides[product.id] ?? product.price }))
   const count = Object.values(quantities).reduce((sum, qty) => sum + qty, 0)
@@ -262,13 +305,43 @@ function App() {
   const closeMobile = () => setMobileOpen(false)
 
   useEffect(() => {
-    const syncAuthView = () => setAuthMode(['#signup', '#login', '#admin'].includes(window.location.hash) ? window.location.hash.slice(1) : '')
+    const syncAuthView = () => {
+      const nextView = ['#signup', '#login', '#admin'].includes(window.location.hash) ? window.location.hash.slice(1) : ''
+      if (nextView === 'admin' && localStorage.getItem('sabel.isAdmin') !== 'true') {
+        window.location.hash = '#login'
+        return
+      }
+      setAuthMode(nextView)
+    }
     window.addEventListener('hashchange', syncAuthView)
     return () => window.removeEventListener('hashchange', syncAuthView)
   }, [])
 
-  if (authMode === 'admin') return <AdminDashboard products={products} onPriceSave={(id, price) => setPriceOverrides((current) => ({ ...current, [id]: price }))} />
-  if (authMode === 'login' || authMode === 'signup') return <CustomerAuth mode={authMode} onModeChange={setAuthMode} />
+  useEffect(() => {
+    const accessToken = localStorage.getItem('sabel.accessToken')
+    if (!accessToken) return
+    const apiUrl = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
+    fetch(`${apiUrl}/api/auth/me`, { headers: { Authorization: `Bearer ${accessToken}` } })
+      .then((response) => response.ok ? response.json() : null)
+      .then((profile) => {
+        if (!profile) return
+        const signedInAsAdmin = (Array.isArray(profile.roles) ? profile.roles : [profile.role]).some((role) => typeof role === 'string' && role.toLowerCase().includes('admin'))
+        localStorage.setItem('sabel.isAdmin', String(signedInAsAdmin))
+        setIsAdmin(signedInAsAdmin)
+      })
+      .catch(() => {})
+  }, [])
+
+  if (authMode === 'admin' && isAdmin) return <AdminDashboard products={products} onPriceSave={(id, price) => setPriceOverrides((current) => ({ ...current, [id]: price }))} />
+  if (authMode === 'login' || authMode === 'signup') return <CustomerAuth mode={authMode} onModeChange={setAuthMode} onSignIn={(login, profile, isSignup) => {
+    const roleValues = [profile.role, ...(Array.isArray(profile.roles) ? profile.roles : []), login.role, ...(Array.isArray(login.roles) ? login.roles : [])]
+    const signedInAsAdmin = roleValues.flatMap((role) => Array.isArray(role) ? role : [role]).some((role) => typeof role === 'string' && role.toLowerCase().includes('admin'))
+    localStorage.setItem('sabel.isAdmin', String(signedInAsAdmin))
+    setIsAdmin(signedInAsAdmin)
+    setAuthMode('')
+    setNotice(isSignup ? 'Your account is ready. You are now signed in.' : 'You are now signed in.')
+    window.location.hash = '#home'
+  }} />
 
   return <div id="home" className="app-shell">
     <div className="announcement"><span className="announcement-snow"><Snowflake size={13} /></span> Freshly frozen. Delivered to your door. <a href="#shop">Shop the collection <ArrowRight size={13} /></a></div>
@@ -284,6 +357,7 @@ function App() {
           <a href="#shop" onClick={closeMobile}>Menu</a>
           <a href="#deals" onClick={closeMobile}>Deals <span className="nav-dot" /></a>
           <a href="#stores" onClick={closeMobile}>Stores</a>
+          {isAdmin && <a className="admin-nav-link" href="#admin" onClick={closeMobile}><LayoutDashboard size={14} /> Dashboard</a>}
           <a className="sign-in" href="#login" onClick={closeMobile}>Sign in <ArrowUpRight size={14} /></a>
           <button className="mobile-cart" onClick={() => { setCartOpen(true); closeMobile() }}><ShoppingBag size={18} /> Your basket <span>{count}</span></button>
         </nav>
